@@ -73,14 +73,14 @@ function toFindings(scan) {
   return [];
 }
 
-async function waitForReport(scanId, onStatus, onRetry) {
+async function waitForReport(jobId, onStatus, onRetry) {
   let retryDelay = 2000;
   for (;;) {
     try {
-      const report = await getScan(scanId);
+      const report = await getScan(jobId);
       onStatus(report);
       retryDelay = 2000;
-      if (report?.status === 'completed' || report?.status === 'failed') return report;
+      if (['completed', 'failed', 'partially_failed'].includes(report?.status)) return report;
       await wait(2000);
     } catch (error) {
       // A brief 502/network interruption from the hosting gateway should not
@@ -139,17 +139,45 @@ export default function App() {
     if (scanRepository) payload.repository = { repoUrl: repositoryUrl.trim() };
     try {
       const response = await createScan(payload);
-      const ids = [];
-      if (response?.data?.aws) ids.push({ id: awsScanId, type: 'aws', label: 'AWS demo scan' });
-      if (response?.data?.docker) ids.push({ id: String(response.data.docker._id || response.data.docker.id), type: 'docker', label: `Docker image scan · ${image.trim()}` });
-      if (response?.data?.repository) ids.push({ id: String(response.data.repository._id || response.data.repository.id), type: 'repository', label: `Git repository scan · ${repositoryUrl.trim()}` });
-      setScanStates(ids.map((item) => ({ ...item, status: response?.data?.[item.type]?.status || 'pending' })));
-      const reports = await Promise.all(ids.map(async (item) => ({ ...item, report: await waitForReport(item.id, (report) => setScanStates((current) => current.map((state) => state.id === item.id ? { ...state, status: report?.status || 'pending' } : state)), () => setScanStates((current) => current.map((state) => state.id === item.id ? { ...state, status: 'reconnecting' } : state))) })));
-      const failed = reports.filter(({ report }) => report?.status === 'failed');
-      const completed = reports.filter(({ report }) => report?.status === 'completed');
-      setScanFindings(completed.flatMap(({ report }) => toFindings(report)));
-      setScanStates(reports.map(({ id, type, label, report }) => ({ id, type, label, status: report?.status || 'failed', error: report?.summary?.error })));
-      setSaveState(failed.length ? { status: 'error', message: `${failed.length} scan${failed.length > 1 ? 's' : ''} failed. ${failed.map((item) => item.report?.summary?.error).filter(Boolean).join(' ')}` } : { status: 'success', message: 'Final scan report is ready.' });
+      const jobId = response?.data?.jobId;
+      if (!jobId) throw new Error('The scan service did not return a job ID.');
+
+      const submittedScans = [
+        response.data.aws && { _id: awsScanId, type: 'aws', status: response.data.aws.status || 'pending' },
+        response.data.docker && { ...response.data.docker, type: 'docker' },
+        response.data.repository && { ...response.data.repository, type: 'repository' },
+      ].filter(Boolean);
+      const getScanLabel = (scan) => scan.type === 'aws'
+        ? 'AWS demo scan'
+        : scan.type === 'docker'
+          ? `Docker image scan · ${scan.image || image.trim()}`
+          : `Git repository scan · ${scan.repoUrl || repositoryUrl.trim()}`;
+      const mapScanStates = (scans, fallbackStatus = 'pending') => scans.map((scan, index) => ({
+        id: String(scan._id || scan.id || `${scan.type}-${index}`),
+        type: scan.type,
+        label: getScanLabel(scan),
+        status: scan.status || fallbackStatus,
+        error: scan.summary?.error,
+      }));
+
+      setScanStates(mapScanStates(submittedScans));
+      const report = await waitForReport(jobId, (jobReport) => {
+        if (Array.isArray(jobReport?.scans)) {
+          setScanStates(mapScanStates(jobReport.scans, jobReport.status || 'pending'));
+        }
+      }, () => {
+        setScanStates((current) => current.map((scan) => ({ ...scan, status: 'reconnecting' })));
+      });
+
+      const scans = Array.isArray(report?.scans) ? report.scans : [];
+      const failed = scans.filter((scan) => scan.status === 'failed');
+      const completed = scans.filter((scan) => scan.status === 'completed');
+      setScanFindings(completed.flatMap((scan) => toFindings(scan)));
+      setScanStates(mapScanStates(scans, report?.status || 'failed'));
+      const errors = failed.map((scan) => scan.summary?.error).filter(Boolean).join(' ');
+      setSaveState(failed.length
+        ? { status: 'error', message: `${failed.length} of ${scans.length} scan${scans.length === 1 ? '' : 's'} failed.${errors ? ` ${errors}` : ''}` }
+        : { status: 'success', message: 'Final scan report is ready.' });
       setHasRun(true);
       document.getElementById('findings')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     } catch (error) {
