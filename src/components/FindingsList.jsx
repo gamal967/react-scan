@@ -23,7 +23,7 @@ export default function FindingsList({ findings, onSelect }) {
     <>
       <div className="findings-table-head"><span>FINDING</span><span>SEVERITY</span><span>REGION</span><span>FIRST SEEN</span><span /></div>
       <div className="finding-list">{findings.map((finding) => <FindingRow key={finding.id} finding={finding} onSelect={onSelect} />)}</div>
-      <div className="list-footer"><span>Showing <strong>{findings.length}</strong> of <strong>{findings.length}</strong> results</span><span className="sample-footnote"><ArrowUpRight size={13} /> Sample data</span></div>
+      <div className="list-footer"><span>Showing <strong>{findings.length}</strong> of <strong>{findings.length}</strong> results</span><span className="sample-footnote"><ArrowUpRight size={13} /> Final scan results</span></div>
     </>
   );
 }

@@ -6,13 +6,13 @@ export default function ScanIntro({ onRun, isScanning, hasRun }) {
       <div className="intro-copy">
         <div className="eyebrow"><span className="eyebrow-line" /> CLOUD SECURITY OVERVIEW</div>
         <h1 id="page-title">Know what’s happening<br className="desktop-break" /> in your cloud.</h1>
-        <p>Get a clear view of your security posture and the issues that need your attention.</p>
+        <p>Scan AWS demo data, Docker images, or a public Git repository with Trivy, then review one clear summary of the results.</p>
         <div className="intro-actions">
           <button className="primary-button" onClick={onRun} disabled={isScanning}>
             {isScanning ? <span className="spinner" aria-hidden="true" /> : <Play size={16} fill="currentColor" />}
-            {isScanning ? 'Scanning demo…' : hasRun ? 'Enter another account ID' : 'Enter AWS account ID'}
+            {isScanning ? 'Scanning…' : hasRun ? 'Configure another scan' : 'Configure a scan'}
           </button>
-          <span className="scan-time"><span className="status-dot" /> Takes less than a minute</span>
+          <span className="scan-time"><span className="status-dot" /> Scan time depends on the target size</span>
         </div>
       </div>
       <div className="intro-art" aria-hidden="true">

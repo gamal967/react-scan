@@ -29,9 +29,47 @@ function normalizeDockerResults(scan) {
   return rows;
 }
 
+function normalizeRepositoryResults(scan) {
+  const rows = [];
+  const scannedAt = new Date(scan?.summary?.completedAt || scan?.createdAt || Date.now()).toISOString().slice(0, 10);
+  const add = (finding, kind, target) => {
+    const severity = String(finding?.Severity || finding?.severity || 'informational').toLowerCase();
+    const normalizedSeverity = ['critical', 'high', 'medium', 'low'].includes(severity) ? severity : 'informational';
+    const id = finding?.VulnerabilityID || finding?.ID || finding?.RuleID || finding?.id || `${kind}-${rows.length + 1}`;
+    const packageName = finding?.PkgName || finding?.PrimaryURL || '';
+    const title = kind === 'Vulnerability'
+      ? `${id}: ${packageName || finding?.Title || 'Dependency vulnerability'}`
+      : finding?.Title || finding?.Message || `${kind} finding: ${id}`;
+    const fix = finding?.FixedVersion ? `Upgrade to ${finding.FixedVersion} or later.` : finding?.Resolution;
+    rows.push({
+      id: `repository-${kind}-${id}-${rows.length}`,
+      title,
+      severity: normalizedSeverity,
+      service: `Trivy · ${kind}`,
+      resourceType: kind === 'Vulnerability' ? 'Repository dependency' : kind === 'Misconfiguration' ? 'Repository configuration' : 'Repository secret',
+      resourceId: target || scan?.repoUrl || 'Git repository',
+      region: 'Repository',
+      status: 'active',
+      summary: finding?.Description || finding?.Message || finding?.Match || `${kind} detected by Trivy${packageName ? ` in ${packageName}` : ''}.`,
+      recommendation: fix || (kind === 'Secret' ? 'Revoke or rotate the exposed credential, then remove it from the repository history.' : 'Review the finding and apply the recommended fix.'),
+      firstSeen: scannedAt,
+      ruleId: id,
+    });
+  };
+
+  for (const result of scan?.results?.Results || []) {
+    const target = result.Target || scan?.repoUrl;
+    for (const finding of result.Vulnerabilities || []) add(finding, 'Vulnerability', target);
+    for (const finding of result.Misconfigurations || []) add(finding, 'Misconfiguration', target);
+    for (const finding of result.Secrets || []) add(finding, 'Secret', target);
+  }
+  return rows;
+}
+
 function toFindings(scan) {
   if (scan?.type === 'aws') return Array.isArray(scan.results) ? scan.results : [];
   if (scan?.type === 'docker') return normalizeDockerResults(scan);
+  if (scan?.type === 'repository') return normalizeRepositoryResults(scan);
   return [];
 }
 
@@ -63,8 +101,10 @@ export default function App() {
   const [selectedFinding, setSelectedFinding] = useState(null);
   const [accountId, setAccountId] = useState('');
   const [image, setImage] = useState('');
+  const [repositoryUrl, setRepositoryUrl] = useState('');
   const [scanAws, setScanAws] = useState(true);
   const [scanDocker, setScanDocker] = useState(false);
+  const [scanRepository, setScanRepository] = useState(false);
   const [tool, setTool] = useState('trivy');
   const [scanFindings, setScanFindings] = useState(mockFindings);
   const [scanStates, setScanStates] = useState([]);
@@ -85,7 +125,7 @@ export default function App() {
   }, [filter, query, scanFindings]);
 
   async function runScan() {
-    if (isScanning || (!scanAws && !scanDocker)) return;
+    if (isScanning || (!scanAws && !scanDocker && !scanRepository)) return;
     setIsScanning(true);
     setHasRun(false);
     setScanFindings([]);
@@ -96,11 +136,13 @@ export default function App() {
     const payload = {};
     if (scanAws) payload.aws = { accountId, scanId: awsScanId, findings: mockFindings };
     if (scanDocker) payload.docker = { image: image.trim(), tool };
+    if (scanRepository) payload.repository = { repoUrl: repositoryUrl.trim() };
     try {
       const response = await createScan(payload);
       const ids = [];
       if (response?.data?.aws) ids.push({ id: awsScanId, type: 'aws', label: 'AWS demo scan' });
       if (response?.data?.docker) ids.push({ id: String(response.data.docker._id || response.data.docker.id), type: 'docker', label: `Docker image scan · ${image.trim()}` });
+      if (response?.data?.repository) ids.push({ id: String(response.data.repository._id || response.data.repository.id), type: 'repository', label: `Git repository scan · ${repositoryUrl.trim()}` });
       setScanStates(ids.map((item) => ({ ...item, status: response?.data?.[item.type]?.status || 'pending' })));
       const reports = await Promise.all(ids.map(async (item) => ({ ...item, report: await waitForReport(item.id, (report) => setScanStates((current) => current.map((state) => state.id === item.id ? { ...state, status: report?.status || 'pending' } : state)), () => setScanStates((current) => current.map((state) => state.id === item.id ? { ...state, status: 'reconnecting' } : state))) })));
       const failed = reports.filter(({ report }) => report?.status === 'failed');
@@ -119,7 +161,7 @@ export default function App() {
   }
 
   function focusAccountInput() {
-    document.getElementById(scanAws ? 'aws-account-id' : 'docker-image')?.focus();
+    document.getElementById(scanAws ? 'aws-account-id' : scanDocker ? 'docker-image' : 'repository-url')?.focus();
     document.querySelector('.account-input-card')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }
 
@@ -128,16 +170,16 @@ export default function App() {
       <AppHeader />
       <main id="main" className="page-content">
         <ScanIntro onRun={focusAccountInput} isScanning={isScanning} hasRun={hasRun} />
-        <AccountInput accountId={accountId} onAccountIdChange={setAccountId} image={image} onImageChange={setImage} scanAws={scanAws} onScanAwsChange={setScanAws} scanDocker={scanDocker} onScanDockerChange={setScanDocker} tool={tool} onToolChange={setTool} onSubmit={runScan} isScanning={isScanning} />
-        <div className="environment-strip"><div className="environment-main"><span className="environment-icon"><Cloud size={17} /></span><div><span className="environment-label">AVAILABLE SCANS</span><strong>{scanAws && scanDocker ? 'AWS demo + Docker image' : scanAws ? 'Demo AWS Account' : scanDocker ? 'Docker image' : 'Select scan types above'}</strong></div><span className="account-id">{scanAws ? accountId || 'AWS mock data' : scanDocker ? image || 'Image not set' : ''}</span></div><div className="environment-meta"><span className="region-indicator" /> AWS mock data <span className="meta-divider" /> <ShieldCheck size={15} /> Docker live scan</div></div>
+        <AccountInput accountId={accountId} onAccountIdChange={setAccountId} image={image} onImageChange={setImage} repositoryUrl={repositoryUrl} onRepositoryUrlChange={setRepositoryUrl} scanAws={scanAws} onScanAwsChange={setScanAws} scanDocker={scanDocker} onScanDockerChange={setScanDocker} scanRepository={scanRepository} onScanRepositoryChange={setScanRepository} tool={tool} onToolChange={setTool} onSubmit={runScan} isScanning={isScanning} />
+        <div className="environment-strip"><div className="environment-main"><span className="environment-icon"><Cloud size={17} /></span><div><span className="environment-label">AVAILABLE SCANS</span><strong>{[scanAws && 'AWS demo', scanDocker && 'Docker image', scanRepository && 'Git repository'].filter(Boolean).join(' + ') || 'Select scan types above'}</strong></div><span className="account-id">{scanAws ? accountId || 'AWS mock data' : scanDocker ? image || 'Image not set' : scanRepository ? repositoryUrl || 'Repository not set' : ''}</span></div><div className="environment-meta">{scanAws && <><span className="region-indicator" /> AWS mock data</>}{scanAws && (scanDocker || scanRepository) && <span className="meta-divider" />}{(scanDocker || scanRepository) && <><ShieldCheck size={15} /> Trivy {scanDocker && scanRepository ? 'Docker + repository' : scanDocker ? 'Docker image' : 'repository'} scan</>}{!scanAws && !scanDocker && !scanRepository && 'No scan selected'}</div></div>
 
         <div className="results-area" aria-live="polite" aria-busy={isScanning}>
           {isScanning && <section className="pending-card" role="status"><span className="spinner dark-spinner" /><div><h2>Scan in progress</h2><p>Waiting for final reports from the scan service…</p></div></section>}
           {scanStates.length > 0 && <section className="scan-status-list" aria-label="Scan status">{scanStates.map((scan) => <div className="scan-status-item" key={scan.id}><span className={scan.status === 'completed' ? 'status-check' : scan.status === 'failed' ? 'status-failed' : 'spinner dark-spinner'}>{scan.status === 'completed' ? '✓' : scan.status === 'failed' ? '!' : ''}</span><strong>{scan.label}</strong><span className={`scan-status-text ${scan.status}`}>{scan.status === 'pending' || scan.status === 'running' ? `${scan.status}…` : scan.status}</span>{scan.error && <p>{scan.error}</p>}</div>)}</section>}
-          {!hasRun && !isScanning ? <section className="ready-card"><div className="ready-icon"><CheckCircle2 size={19} /></div><div><h2>Ready when you are</h2><p>Choose an AWS demo scan, a live Docker image scan, or run both together.</p></div><span className="ready-label">SELECT SCAN TYPE ABOVE</span></section> : hasRun && <>
+          {!hasRun && !isScanning ? <section className="ready-card"><div className="ready-icon"><CheckCircle2 size={19} /></div><div><h2>Ready when you are</h2><p>Choose an AWS demo scan, a live Docker image scan, a Git repository scan with Trivy, or combine any of them.</p></div><span className="ready-label">SELECT SCAN TYPE ABOVE</span></section> : hasRun && <>
             <ScanSummary findings={scanFindings} />
             <section className="findings-section" id="findings" aria-labelledby="findings-title">
-              <div className="section-heading findings-heading"><div><div className="findings-title-row"><h2 id="findings-title">Final report</h2><span className="result-badge">{visibleFindings.length}</span></div><p>Findings returned by the selected scans.</p></div><div className="findings-actions"><span className="sample-label"><span className="sample-sparkle">✳</span> {scanDocker ? 'SCAN RESULTS' : 'AWS SAMPLE RESULTS'}</span><button className="quiet-button" type="button" title="Export is not available" disabled><Download size={15} /> Export</button></div></div>
+              <div className="section-heading findings-heading"><div><div className="findings-title-row"><h2 id="findings-title">Final report</h2><span className="result-badge">{visibleFindings.length}</span></div><p>Findings returned by the selected scans.</p></div><div className="findings-actions"><span className="sample-label"><span className="sample-sparkle">✳</span> {scanRepository && (scanAws || scanDocker) ? 'COMBINED SCAN RESULTS' : scanRepository ? 'TRIVY REPOSITORY RESULTS' : scanDocker ? 'TRIVY IMAGE RESULTS' : 'AWS SAMPLE RESULTS'}</span><button className="quiet-button" type="button" title="Export is not available" disabled><Download size={15} /> Export</button></div></div>
               <div className="findings-card"><FindingsToolbar filter={filter} setFilter={setFilter} query={query} setQuery={setQuery} counts={counts} />{saveState.message && <div className={`save-message ${saveState.status}`} role="status">{saveState.message}</div>}<FindingsList findings={visibleFindings} onSelect={setSelectedFinding} /></div>
             </section>
           </>}
