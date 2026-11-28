@@ -1,10 +1,10 @@
 import { useLayoutEffect, useState } from 'react';
-import { ShieldCheck, CircleHelp, Moon, Sun } from 'lucide-react';
+import { ShieldCheck, Moon, Sun } from '@phosphor-icons/react';
 
 function getInitialTheme() {
   const savedTheme = window.localStorage.getItem('cloudguard-theme');
   if (savedTheme === 'light' || savedTheme === 'dark') return savedTheme;
-  return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  return 'dark';
 }
 
 export default function AppHeader() {
@@ -23,14 +23,10 @@ export default function AppHeader() {
         <span>cloudguard</span>
       </a>
       <div className="topbar-right">
-        <span className="demo-pill"><span className="demo-dot" /> DEMO ENVIRONMENT</span>
+        <span className="demo-pill"><span className="demo-dot" /> LOCAL DEMO</span>
         <button className="icon-button theme-toggle" type="button" onClick={() => setTheme((current) => current === 'dark' ? 'light' : 'dark')} aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`} title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}>
           {theme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
         </button>
-        <button className="icon-button help-button" type="button" aria-label="About this demo" title="About this demo">
-          <CircleHelp size={18} />
-        </button>
-        <div className="avatar" aria-label="Demo user">DG</div>
       </div>
     </header>
   );

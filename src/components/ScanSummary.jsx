@@ -1,4 +1,4 @@
-import { AlertTriangle, ShieldAlert, ShieldCheck, ScanSearch } from 'lucide-react';
+import { Warning as AlertTriangle, ShieldWarning as ShieldAlert, ShieldCheck, MagnifyingGlass as ScanSearch } from '@phosphor-icons/react';
 
 const cards = [
   { key: 'critical', label: 'Critical', icon: ShieldAlert, color: 'red' },

@@ -1,11 +1,11 @@
-import { ArrowUpRight, ChevronRight, CircleDot } from 'lucide-react';
+import { ArrowSquareOut as ArrowUpRight, CaretRight as ChevronRight, Circle } from '@phosphor-icons/react';
 
 const severityLabel = { critical: 'Critical', high: 'High', medium: 'Medium', low: 'Low', informational: 'Info' };
 
 export function FindingRow({ finding, onSelect }) {
   return (
     <button className="finding-row" type="button" onClick={() => onSelect(finding)} aria-label={`View ${finding.severity} finding: ${finding.title}`}>
-      <span className={`severity-icon ${finding.severity}`}><CircleDot size={17} /></span>
+      <span className={`severity-icon ${finding.severity}`}><Circle size={17} weight="fill" /></span>
       <span className="finding-main"><span className="finding-title">{finding.title}</span><span className="finding-resource">{finding.resourceId} <span className="resource-separator">·</span> {finding.service}</span></span>
       <span className={`severity-badge ${finding.severity}`}>{severityLabel[finding.severity]}</span>
       <span className="finding-region">{finding.region}</span>
@@ -17,7 +17,7 @@ export function FindingRow({ finding, onSelect }) {
 
 export default function FindingsList({ findings, onSelect }) {
   if (!findings.length) {
-    return <div className="empty-state"><span className="empty-icon"><CircleDot size={22} /></span><h3>No findings match</h3><p>Try a different severity or search term.</p></div>;
+    return <div className="empty-state"><span className="empty-icon"><Circle size={22} /></span><h3>No findings match</h3><p>Try a different severity or search term.</p></div>;
   }
   return (
     <>

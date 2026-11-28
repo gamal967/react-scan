@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { AlertTriangle, ArrowUpRight, Check, Copy, X } from 'lucide-react';
+import { Warning as AlertTriangle, ArrowSquareOut as ArrowUpRight, Check, Copy, X } from '@phosphor-icons/react';
 
 const labels = { critical: 'Critical', high: 'High', medium: 'Medium', low: 'Low', informational: 'Informational' };
 
