@@ -6,13 +6,13 @@ export default function ScanIntro({ onRun, isScanning, hasRun }) {
       <div className="intro-copy">
         <div className="eyebrow"><span className="eyebrow-line" /> CLOUD SECURITY COMMAND CENTER</div>
         <h1 id="page-title">See cloud risk<br className="desktop-break" /> from every angle.</h1>
-        <p>Inspect AWS and EKS demo findings, scan images and repositories, then bring every result into one clear report.</p>
+        <p>Inspect AWS and EKS demo findings, scan images, repositories, and public domain TLS, then bring every result into one clear report.</p>
         <div className="intro-actions">
           <button className="primary-button" onClick={onRun} disabled={isScanning}>
             {isScanning ? <span className="spinner" aria-hidden="true" /> : <Play size={16} fill="currentColor" />}
             {isScanning ? 'Scanning…' : hasRun ? 'Configure another scan' : 'Configure a scan'}
           </button>
-          <span className="scan-time"><span className="status-dot" /> AWS · EKS · containers · repositories</span>
+          <span className="scan-time"><span className="status-dot" /> AWS · EKS · containers · repositories · domains</span>
         </div>
       </div>
       <div className="intro-art" aria-hidden="true">
